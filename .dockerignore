@@ -1,0 +1,10 @@
+.git
+.github
+build
+demo
+documents
+tmp
+Sharer-Web/node_modules
+Sharer-Web/dist
+**/*.md
+.DS_Store

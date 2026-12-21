@@ -22,6 +22,7 @@ Also available in English. Click [HERE](/documents/en.md) to view the English ve
 - [目录](#目录)
 - [截图](#截图)
 - [使用](#使用)
+- [Docker 部署](#docker-部署)
 - [构建](#构建)
 
 ## 截图
@@ -74,6 +75,38 @@ Also available in English. Click [HERE](/documents/en.md) to view the English ve
 分享位置为`/Users/zhoucheng/Downloads`  
 
 注意只输入用户名或者只输入密码不会运行服务
+
+## Docker 部署
+
+镜像会推送到 Docker Hub：`zhouc1230/sharer`。容器内部固定监听 `8080`，分享目录固定挂载到 `/data`。
+
+需要用户名和密码：
+
+```bash
+docker run -d \
+  --name sharer \
+  -p 8081:8080 \
+  -v /host/share:/data \
+  -e USERNAME=admin \
+  -e PASSWORD=123456 \
+  zhouc1230/sharer:latest
+```
+
+不需要用户名和密码（省略 `-e` 即可）：
+
+```bash
+docker run -d \
+  --name sharer \
+  -p 8081:8080 \
+  -v /host/share:/data \
+  zhouc1230/sharer:latest
+```
+
+- `-p <宿主端口>:8080`：把宿主端口映射到容器固定的 8080 端口
+- `-v <宿主目录>:/data`：把要分享的目录挂载到容器内的 /data
+- `-e USERNAME` / `-e PASSWORD`：可选，设置访问用户名和密码；只设置其中一个时服务不会启动
+
+也可以覆盖 `PORT`（容器内监听端口）和 `SHARE_DIR`（容器内分享目录），一般不需要。
 
 ## 构建
 

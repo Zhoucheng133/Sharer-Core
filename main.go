@@ -143,18 +143,26 @@ func newServer(port, basePath, username, password string) *http.Server {
 	}
 }
 
+func envOrDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
 func main() {
 	// -->参数<--
 	// -port 8080				端口
 	// -d /Users/admin/desktop	路径
 	// -u admin					用户 (可以忽略，如果-p值存在则不能忽略)
 	// -p 123456				密码 (可以忽略，如果-u值存在则不能忽略)
+	// 也支持环境变量: PORT / SHARE_DIR / USERNAME / PASSWORD
 	// -->参数结束<--
 
-	port := flag.String("port", "", "端口号")
-	basePath := flag.String("d", "", "分享路径")
-	username := flag.String("u", "", "用户名")
-	password := flag.String("p", "", "密码")
+	port := flag.String("port", envOrDefault("PORT", "8080"), "端口号")
+	basePath := flag.String("d", envOrDefault("SHARE_DIR", ""), "分享路径")
+	username := flag.String("u", envOrDefault("USERNAME", ""), "用户名")
+	password := flag.String("p", envOrDefault("PASSWORD", ""), "密码")
 
 	flag.Parse()
 
@@ -162,13 +170,13 @@ func main() {
 		fmt.Println("缺少参数: -port, 用于指定服务运行端口")
 		os.Exit(1)
 	} else if *basePath == "" {
-		fmt.Println("缺少参数: -d, 用于指定分享路径")
+		fmt.Println("缺少参数: -d, 用于指定分享路径 (或设置环境变量 SHARE_DIR)")
 		os.Exit(1)
 	} else if *username != "" && *password == "" {
-		fmt.Println("缺少参数: -p, 用于指定分享的密码")
+		fmt.Println("缺少参数: -p, 用于指定分享的密码 (或设置环境变量 PASSWORD)")
 		os.Exit(1)
 	} else if *username == "" && *password != "" {
-		fmt.Println("缺少参数: -u, 用于指定分享的用户名")
+		fmt.Println("缺少参数: -u, 用于指定分享的用户名 (或设置环境变量 USERNAME)")
 		os.Exit(1)
 	}
 
@@ -183,5 +191,8 @@ func main() {
 	srv := newServer(*port, *basePath, *username, *password)
 
 	fmt.Println(fmt.Sprint("服务运行在: \n➜ http://", utils.GetIp(), ":", *port, "\n➜ http://127.0.0.1:", *port))
-	srv.ListenAndServe()
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		fmt.Println("服务启动失败:", err)
+		os.Exit(1)
+	}
 }
