@@ -6,7 +6,7 @@ WORKDIR /src/Sharer-Web
 COPY Sharer-Web/package.json Sharer-Web/bun.lockb ./
 RUN bun install --frozen-lockfile
 COPY Sharer-Web/ ./
-RUN bun run build
+RUN bunx vite build
 
 # 阶段 2：构建 Go 服务（main.go 使用 cgo，需要 gcc）
 FROM golang:1.23-alpine AS builder
