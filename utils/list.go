@@ -12,9 +12,10 @@ type ListBody struct {
 }
 
 type Item struct {
-	Name  string `json:"name"`
-	Size  int64  `json:"size"`
-	IsDir bool   `json:"isDir"`
+	Name    string `json:"name"`
+	Size    int64  `json:"size"`
+	IsDir   bool   `json:"isDir"`
+	ModTime int64  `json:"modTime"`
 }
 
 type RequestResponse struct {
@@ -45,9 +46,10 @@ func listHandler(path string) RequestResponse {
 			size = fileInfo.Size()
 		}
 		items = append(items, Item{
-			Name:  file.Name(),
-			IsDir: file.IsDir(),
-			Size:  size,
+			Name:    file.Name(),
+			IsDir:   file.IsDir(),
+			Size:    size,
+			ModTime: fileInfo.ModTime().UnixMilli(),
 		})
 	}
 
