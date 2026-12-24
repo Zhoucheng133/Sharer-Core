@@ -1,144 +1,95 @@
-# Sharer (Core)
+# Sharer Core
 
-## Introduction
+[简体中文](../README.md) · [Sharer App](https://github.com/Zhoucheng133/Sharer-App) · [Sharer Mobile](https://github.com/Zhoucheng133/Sharer-Mobile)
 
-![License](https://img.shields.io/badge/License-MIT-dark_green)
+Share a local folder in the browser. The CLI and shared library run the same Fiber service and embed the Vue application.
 
-A file-sharing tool for PC/Mac that allows you to turn your computer into a file-sharing server.
+## Run
 
-> [!NOTE]
-> You can use it [standalone](#usage), but it is highly recommended to use it with [Sharer-App](https://github.com/Zhoucheng133/Sharer-App) (For Windows & macOS) or [Sharer-Mobile](https://github.com/Zhoucheng133/Sharer-Mobile) (For iOS & Android).
+Choose an existing directory and replace the sample passwords.
 
-✅ Packaged directory downloads  
-✅ Multi-file downloads  
-✅ Local directory uploading  
-✅ Access control (Username & Password)  
-✅ Online preview for common file formats  
+```sh
+# Anonymous read/write
+./sharer-core -d ./share
 
-## Table of Contents
-- [Introduction](#introduction)
-- [Table of Contents](#table-of-contents)
-- [Screenshots](#screenshots)
-- [Usage](#usage)
-- [Build](#build)
+# Anonymous read-only
+./sharer-core --dir ./share --port 8081 --readonly
 
-## Screenshots
-
-![Screenshot0](../demo/demo0.png)
-
-![Screenshot1](../demo/demo1.png)
-
-## Usage
-
-1. Go to the **Releases** page and download the executable file compatible with your device.
-2. If you are using **macOS**, you must run the following command after downloading to permit execution:
-   ```bash
-   chmod 777 <path-to-executable>
-   ```
-3. Run the program using the following command structure:
-   ```bash
-   <path-to-executable> -port <port-number> -d <directory-to-share> -u <username> -p <password>
-   ```
-4. After running the command, you will see a prompt like this:
-   ```
-   Server running at:
-   ➜ [http://192.168.124.22:8081](http://192.168.124.22:8081)
-   ➜ [http://127.0.0.1:8081](http://127.0.0.1:8081)
-   ```
-
-### Login with Username and Password
-
-Example:
-
-```bash
-/Users/zhoucheng/Downloads/macOS -port 8081 -d /Users/zhoucheng/Downloads -u admin -p 123456
+# Require login. Andy has read-only access.
+./sharer-core -p 8080 -d ./share -u 'root:123456' -u 'Andy:123456:readonly'
 ```
 
-Port: `8081`  
-Shared Directory: `/Users/zhoucheng/Downloads`  
-Username: `admin`  
-Password: `123456`
+| Flag | Meaning |
+| --- | --- |
+| `-p`, `--port` | Listening port, default 8080 |
+| `-d`, `--dir` | Directory to share |
+| `-u`, `--user` | Repeat for each account. Use `name:password`, `name:password:` or `name:password:readonly` |
+| `-r`, `--readonly` | Force read-only access for everyone, including authenticated users |
+| `--host` | Bind address, defaults to all interfaces. Use `127.0.0.1` for local access only |
 
-### No Username or Password Required for Login
+**Migration** The former password flag `-p` now sets the port. Replace `-u root -p 123456` with `-u 'root:123456'`. Names must be unique. Names and passwords must be nonempty. Use JSON for passwords containing colons.
 
-Ignore the username and password fields. In this mode, all users on the local area network (LAN) can access the service directly without credentials. For example:
+Without accounts, guests have read/write access unless global read-only mode is enabled. Configuring any account requires login. Read-only users can list, preview and download files and archives. The server enforces restrictions on uploads, folder creation, rename, copy, move and deletion. In-memory sessions use HttpOnly cookies and expire after 24 hours at most. Sign-out and server restart invalidate sessions.
 
-```bash
-/Users/zhoucheng/Downloads/macOS -port 8081 -d /Users/zhoucheng/Downloads
+Share only intended files. Hidden files remain accessible when the UI hides them. Use a trusted network or an HTTPS reverse proxy that preserves Host. Existing targets are protected against replacement. Symbolic links are omitted.
+
+## Browser
+
+Sort folders and files by name, date modified or size. The list API reports `modTime` in Unix milliseconds. Search and category filters apply to the current folder. Select with checkboxes, drag a selection rectangle or use Shift and Ctrl / Cmd. Right-click a selected item for group actions. Copy or move a selection by navigating to the destination and confirming. Drag items onto folders or breadcrumbs to move them.
+
+Drop files or folders to upload. Track and cancel transfers in Uploads. Folder and multi-item downloads produce ZIP archives. Grid previews load on demand. View images, PDFs, text and code up to 1 MiB of text. Video.js playback depends on browser codec support. Preferences include system, light and dark themes, Simplified Chinese, Traditional Chinese and English.
+
+![List](../demo/demo0.png)
+![Grid](../demo/demo1.png)
+
+[Mobile layout](../demo/mobile.png)
+
+## Shared library
+
+Rebuild callers against the newly generated header. The fourth argument now points to an integer.
+
+```c
+void StartServer(char *port, char *path, char *users, int *readonly);
+void StopServer(void);
 ```
 
-Port: `8081`  
-Shared Directory: `/Users/zhoucheng/Downloads`  
+Pass a UTF-8 JSON array for `users`. A null pointer, empty string or `[]` enables anonymous access. Invalid input prevents startup. The optional `root` property restricts an account to an existing subdirectory relative to the shared directory.
 
-Note: The service will not run if you provide only a username or only a password.
+```json
+[
+  { "name": "root", "password": "123456" },
+  { "name": "Andy", "password": "123456", "readonly": true }
+]
+```
+
+Pass the address of an integer set to 0 to honor individual permissions or 1 to force read-only access. The server runs in the background. Stop it before starting again with different settings.
+
+## Docker and environment
+
+Use `PORT`, `SHARE_DIR`, `SHARE_HOST` and `READONLY` to set defaults. Explicit users take precedence over the `SHARER_USERS` JSON array, followed by the legacy `USERNAME` and `PASSWORD` pair.
+
+```sh
+git submodule update --init --recursive
+docker build -t sharer-core .
+docker run --rm -p 8081:8080 -v /host/share:/data \
+  -e SHARER_USERS='[{"name":"Andy","password":"123456","readonly":true}]' sharer-core
+```
 
 ## Build
 
-### Prerequisites
+Use Go 1.26, Bun 1.4, Node.js 22.13+ and a C compiler for the shared library. Build the frontend submodule first so Go can embed its output.
 
-Ensure the following tools are installed and configured on your device:
-- bun
-- go
+```sh
+git submodule update --init --recursive
+cd frontend
+bun install --frozen-lockfile
+bun test
+bun run build
+cd ..
+go test ./...
+mkdir -p build
+go build -o build/sharer-core .
+go build -buildmode=c-shared -ldflags="-s -w" -o build/libserver.dylib .
+```
 
-### Generate Binary File
-
-> [!NOTE]
-> Go 1.25+ Users: If you get a `This app can’t run on your PC` error, disable DWARFv5 by running this command before building:  
-> `go env -w GOEXPERIMENT=nodwarf5`
-
-1. Clone or download this repository first.
-2. Run this command in the repository to download submodules:
-   ```bash
-   git submodule update --init --recursive
-   ```
-3. Build the Web page
-   ```bash
-   cd Sharer-Web
-   bun run build
-   ```
-4. Generate the binary
-   ```bash
-   cd .. # Return to the repository root
-   go run . # Run the program
-   go build # Build/Package
-   ```
-
-### Generate Dynamic Libraries for[Sharer-App](https://github.com/Zhoucheng133/Sharer-App) or Secondary Development
-
-1. Clone or download this repository first.
-2. Run this command in the repository to download submodules:
-   ```bash
-   git submodule update --init --recursive
-   ```
-3. Build the Web page
-   ```bash
-   cd Sharer-Web
-   bun run build
-   ```
-4. Generate the dynamic library
-   ```bash
-   cd .. # Return to the repository root
-
-   #  macOS
-   go build -buildmode=c-shared -ldflags="-s -w" -o build/libserver.dylib
-
-   # Windows
-   go build -buildmode=c-shared -ldflags="-s -w" -o build/libserver.dll
-
-   # Android (From Windows)
-   $env:NDK_PATH=/path/to/your/android-ndk
-   $env:CC="$env:NDK_PATH\toolchains\llvm\prebuilt\windows-x86_64\bin\aarch64-linux-android30-clang.cmd"
-   $env:CGO_ENABLED="1"
-   $env:GOOS="android"
-   $env:GOARCH="arm64"
-   go build -buildmode=c-shared -o build/libserver.so
-
-   # Android (From Mac)
-   export NDK_PATH=/path/to/your/android-ndk
-   export CC_PATH=$NDK_PATH/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android30-clang
-   CGO_ENABLED=1 \
-   GOOS=android \
-   GOARCH=arm64 \
-   CC=$CC_PATH \
-   go build -buildmode=c-shared -o build/libserver.so
-   ```
+Use `.so` on Linux or `.dll` on Windows. For local development, start the backend on port 3000 and run `bun run dev` inside `frontend`.

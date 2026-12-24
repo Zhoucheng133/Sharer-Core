@@ -4,7 +4,10 @@ build
 demo
 documents
 tmp
-Sharer-Web/node_modules
-Sharer-Web/dist
+frontend/node_modules
+frontend/dist
 **/*.md
 .DS_Store
+
+frontend/.git
+test

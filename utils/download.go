@@ -5,234 +5,165 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/url"
+	"io/fs"
+	"mime"
+	"net/http"
 	"os"
-	"path/filepath"
+	"path"
+	"strings"
 
-	"github.com/gin-gonic/gin"
+	"github.com/gofiber/fiber/v3"
 )
 
-type MultiDownloadType struct {
-	Path  string   `json:"path"`
-	Files []string `json:"files"`
-}
-
-func Download(c *gin.Context, basePath string, username string, password string, secret string) {
-
-	token := c.DefaultQuery("token", "")
-
-	if !TokenCheck(username, password, token, secret) {
-		c.JSON(200, gin.H{
-			"ok":  false,
-			"msg": "Not authorized",
-		})
-		return
-	}
-
-	rawPath := c.DefaultQuery("path", "")
-	if rawPath == "" {
-		c.JSON(200, gin.H{
-			"ok":  false,
-			"msg": "Path parameter is required",
-		})
-		return
-	}
-	decodedPath, err := url.QueryUnescape(rawPath)
-	decodedPath = basePath + "/" + decodedPath
-	if err != nil {
-		c.JSON(200, gin.H{
-			"ok":  false,
-			"msg": fmt.Sprintf("Invalid path: %v", err),
-		})
-		return
-	}
-	file, err := os.Open(decodedPath)
-	if err != nil {
-		c.JSON(200, gin.H{
-			"ok":  false,
-			"msg": "File not found",
-		})
-		return
-	}
-	defer file.Close()
-	fileInfo, _ := os.Stat(decodedPath)
-	if fileInfo.IsDir() {
-		c.Header("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s.zip", url.QueryEscape(filepath.Base(decodedPath))))
-		c.Header("Content-Type", "application/zip")
-		zipWriter := zip.NewWriter(c.Writer)
-		defer zipWriter.Close()
-		err := addDirToZip(decodedPath, url.QueryEscape(filepath.Base(decodedPath)), zipWriter)
-		if err != nil {
-			c.Header("Content-Type", "application/json")
-			c.JSON(200, gin.H{
-				"ok":  false,
-				"msg": "Failed to add directory",
-			})
-			return
-		}
-	}
-	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", url.QueryEscape(filepath.Base(decodedPath))))
-	c.File(decodedPath)
-}
-
-// MultiDownloadHandler 处理多文件下载的函数
-func MultiDownloadHandler(c *gin.Context, basePath string, data MultiDownloadType) {
-
-	path := filepath.Join(basePath, data.Path)
-
-	for _, fileName := range data.Files {
-		filePath := filepath.Join(path, fileName)
-		if _, err := os.Stat(filePath); os.IsNotExist(err) {
-			c.Header("Content-Type", "application/json")
-			c.JSON(200, gin.H{
-				"ok":  false,
-				"msg": fmt.Sprintf("File or directory %s does not exist", fileName),
-			})
-			return
-		}
-	}
-
-	var fileName string = "files.zip"
-	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", url.QueryEscape(fileName)))
-
-	zipWriter := zip.NewWriter(c.Writer)
-	defer zipWriter.Close()
-
-	// 递归遍历目录，添加文件到 ZIP 包中
-	for _, fileName := range data.Files {
-		filePath := filepath.Join(path, fileName)
-
-		// 检查文件或目录是否存在
-		if _, err := os.Stat(filePath); os.IsNotExist(err) {
-			c.Header("Content-Type", "application/json")
-			c.JSON(200, gin.H{
-				"ok":  false,
-				"msg": fmt.Sprintf("File or directory %s does not exist", fileName),
-			})
-			return
-		}
-
-		info, err := os.Stat(filePath)
-		if err != nil {
-			c.Header("Content-Type", "application/json")
-			c.JSON(200, gin.H{
-				"ok":  false,
-				"msg": fmt.Sprintf("Unable to stat file %s", fileName),
-			})
-			return
-		}
-
-		if !info.IsDir() {
-			err := addFileToZip(filePath, fileName, zipWriter)
-			if err != nil {
-				c.Header("Content-Type", "application/json")
-				c.JSON(200, gin.H{
-					"ok":  false,
-					"msg": fmt.Sprintf("Failed to add file %s", fileName),
-				})
-				return
-			}
-		} else {
-			// 如果是目录，递归遍历该目录下的文件
-			err := addDirToZip(filePath, fileName, zipWriter)
-			if err != nil {
-				c.Header("Content-Type", "application/json")
-				c.JSON(200, gin.H{
-					"ok":  false,
-					"msg": fmt.Sprintf("Failed to add directory %s", fileName),
-				})
-				return
-			}
-		}
-	}
-}
-
-// 将文件添加到 ZIP 文件中
-func addFileToZip(filePath, fileName string, zipWriter *zip.Writer) error {
-	// 打开文件
-	file, err := os.Open(filePath)
-	if err != nil {
-		return fmt.Errorf("unable to open file %s: %v", fileName, err)
-	}
-	defer file.Close()
-
-	// 创建一个新的文件头，表示要将文件加入到 zip 包中
-	zipFile, err := zipWriter.Create(fileName)
-	if err != nil {
-		return fmt.Errorf("failed to create zip entry for %s", fileName)
-	}
-
-	// 将文件内容复制到 zip 文件中
-	_, err = io.Copy(zipFile, file)
-	if err != nil {
-		return fmt.Errorf("failed to write file %s to zip", fileName)
-	}
-
-	return nil
-}
-
-// 递归将目录下的所有文件添加到 ZIP 文件中
-func addDirToZip(dirPath, dirName string, zipWriter *zip.Writer) error {
-	// 遍历目录中的文件和子目录
-	return filepath.Walk(dirPath, func(filePath string, info os.FileInfo, err error) error {
+func serveFile(download, preview bool) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		root := current(c).root
+		name, err := resolve(root, c.Query("path"))
 		if err != nil {
 			return err
 		}
-
-		// 忽略目录本身，添加文件
+		file, err := root.Open(name)
+		if err != nil {
+			return err
+		}
+		info, err := file.Stat()
+		if err != nil {
+			file.Close()
+			return err
+		}
 		if info.IsDir() {
-			return nil
+			file.Close()
+			if !download || name == "." {
+				return fiber.ErrBadRequest
+			}
+			return archive(c, root, path.Dir(name), []string{path.Base(name)}, path.Base(name)+".zip")
 		}
+		if !info.Mode().IsRegular() {
+			file.Close()
+			return fiber.ErrForbidden
+		}
+		c.Set("Last-Modified", info.ModTime().UTC().Format(http.TimeFormat))
+		if preview {
+			if data, kind := thumbnail(file); data != nil {
+				file.Close()
+				c.Set("Content-Type", kind)
+				return c.Send(data)
+			}
+		}
+		size, start, end := info.Size(), int64(0), info.Size()-1
+		c.Set("Accept-Ranges", "bytes")
+		if c.Get("Range") != "" {
+			ranges, err := c.Range(size)
+			if err != nil || len(ranges.Ranges) == 0 {
+				file.Close()
+				c.Set("Content-Range", fmt.Sprintf("bytes */%d", size))
+				return fiber.ErrRequestedRangeNotSatisfiable
+			}
+			if len(ranges.Ranges) == 1 {
+				start, end = ranges.Ranges[0].Start, ranges.Ranges[0].End
+				c.Status(206)
+				c.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
+			}
+		}
+		if _, err = file.Seek(start, io.SeekStart); err != nil {
+			file.Close()
+			return err
+		}
+		kind := mime.TypeByExtension(strings.ToLower(path.Ext(name)))
+		if kind == "" {
+			kind = "application/octet-stream"
+		}
+		c.Set("Content-Type", kind)
+		if download {
+			c.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(name)}))
+		} else {
+			// User-supplied documents must never execute scripts with the app's origin.
+			c.Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src data:; media-src 'self'; style-src 'unsafe-inline'")
+		}
+		length := end - start + 1
+		stream := struct {
+			io.Reader
+			io.Closer
+		}{io.LimitReader(file, length), file}
+		return c.SendStream(stream, int(length))
+	}
+}
 
-		// 计算相对于根目录的相对路径
-		relPath, err := filepath.Rel(dirPath, filePath)
+func multiDownload(c fiber.Ctx) error {
+	var req selection
+	data := c.Query("data")
+	if c.Method() == "POST" {
+		data = c.FormValue("data")
+	}
+	if json.Unmarshal([]byte(data), &req) != nil {
+		return fiber.ErrBadRequest
+	}
+	root := current(c).root
+	base, err := resolve(root, req.Path)
+	if err != nil {
+		return err
+	}
+	if err = checkFiles(root, base, req.Files); err != nil {
+		return err
+	}
+	return archive(c, root, base, req.Files, "files.zip")
+}
+
+func archive(c fiber.Ctx, root *os.Root, base string, names []string, filename string) error {
+	dir, err := root.OpenRoot(base)
+	if err != nil {
+		return err
+	}
+	c.Set("Content-Type", "application/zip")
+	c.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
+	// The response can outlive this request. Own the directory and release it on disconnect.
+	reader, writer := io.Pipe()
+	go func() {
+		defer dir.Close()
+		writer.CloseWithError(writeArchive(writer, dir.FS(), names))
+	}()
+	return c.SendStream(reader)
+}
+
+func writeArchive(out io.Writer, dir fs.FS, names []string) error {
+	zw := zip.NewWriter(out)
+	for _, name := range names {
+		err := fs.WalkDir(dir, name, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if (!d.IsDir() && !d.Type().IsRegular()) || !validRelative(p) {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			h, err := zip.FileInfoHeader(info)
+			if err != nil {
+				return err
+			}
+			h.Name = p
+			if d.IsDir() {
+				h.Name += "/"
+			} else {
+				h.Method = zip.Deflate
+			}
+			entry, err := zw.CreateHeader(h)
+			if err != nil || d.IsDir() {
+				return err
+			}
+			f, err := dir.Open(p)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			_, err = io.Copy(entry, f)
+			return err
+		})
 		if err != nil {
 			return err
 		}
-
-		// 在 ZIP 文件中创建相应的条目
-		return addFileToZip(filePath, filepath.Join(dirName, relPath), zipWriter)
-	})
-}
-
-func MultiDownload(c *gin.Context, basePath string, username string, password string, secret string) {
-
-	token := c.DefaultQuery("token", "")
-
-	if !TokenCheck(username, password, token, secret) {
-		c.JSON(200, gin.H{
-			"ok":  false,
-			"msg": "Not authorized",
-		})
-		return
 	}
-
-	data, err := url.QueryUnescape(c.Query("data"))
-	if err != nil {
-		c.JSON(200, gin.H{
-			"ok":  false,
-			"msg": "Invalid path parameter",
-		})
-		return
-	}
-	if len(data) == 0 {
-		c.JSON(200, gin.H{
-			"ok":  false,
-			"msg": "Data parameter is required",
-		})
-		return
-	}
-	var filesData MultiDownloadType
-
-	err = json.Unmarshal([]byte(data), &filesData)
-	if err != nil {
-		c.JSON(200, gin.H{
-			"ok":  false,
-			"msg": "Invalid data parameter",
-		})
-		return
-	}
-
-	MultiDownloadHandler(c, basePath, filesData)
+	return zw.Close()
 }
