@@ -82,7 +82,7 @@ func requestMiddleware(username string, password string, secret string) gin.Hand
 	}
 }
 
-//go:embed Sharer-Web/dist/*
+//go:embed frontend/dist/*
 var staticFiles embed.FS
 
 // newServer 创建 gin 服务，主函数和动态库共用，参数以普通字符串传入
