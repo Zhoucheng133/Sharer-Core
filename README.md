@@ -85,16 +85,15 @@ void start_share(void) {
 }
 ```
 
-## 环境变量和 Docker
-
-可用 `PORT`、`SHARE_DIR`、`SHARE_HOST` 和 `READONLY` 设置默认值。用户配置优先顺序为命令行的 `-u`、`SHARER_USERS` JSON 数组、原有单账号 `USERNAME` 和 `PASSWORD`。示例使用本地构建的镜像。
+## Docker
 
 ```sh
-git submodule update --init --recursive
-docker build -t sharer-core .
-docker run --rm -p 8081:8080 -v /host/share:/data \
-  -e SHARER_USERS='[{"name":"root","password":"123456"},{"name":"Andy","password":"123456","readonly":true}]' \
-  sharer-core
+docker run -d \
+--name sharer \
+-p 8081:8080 \
+-v /host/share:/data \
+-e SHARER_USERS='[{"name":"root","password":"123456"},{"name":"Andy","password":"123456","readonly":true}]' \
+zhouc1230/sharer:latest
 ```
 
 ## 从源码构建
