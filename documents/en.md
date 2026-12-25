@@ -69,15 +69,15 @@ Pass a UTF-8 JSON array for `users`. A null pointer, empty string or `[]` enable
 
 For `StartServer`, pass the address of an integer set to 0 to honor individual permissions or 1 to force read-only access. The server runs in the background. Stop it before starting again with different settings.
 
-## Docker and environment
-
-Use `PORT`, `SHARE_DIR`, `SHARE_HOST` and `READONLY` to set defaults. Explicit users take precedence over the `SHARER_USERS` JSON array, followed by the legacy `USERNAME` and `PASSWORD` pair.
+## Docker
 
 ```sh
-git submodule update --init --recursive
-docker build -t sharer-core .
-docker run --rm -p 8081:8080 -v /host/share:/data \
-  -e SHARER_USERS='[{"name":"Andy","password":"123456","readonly":true}]' sharer-core
+docker run -d \
+--name sharer \
+-p 8081:8080 \
+-v /host/share:/data \
+-e SHARER_USERS='[{"name":"root","password":"123456"},{"name":"Andy","password":"123456","readonly":true}]' \
+zhouc1230/sharer:latest
 ```
 
 ## Build
