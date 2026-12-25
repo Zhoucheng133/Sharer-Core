@@ -64,7 +64,7 @@ int StartServices(char *port, char *path, char *users, int readonly, int service
 void StopServer(void);
 ```
 
-`StartServer` 继续只启动网页服务。`StartServices` 按值接收 `readonly` 和 `services`，后者取 1 只启用网页，取 2 只启用 WebDAV，取 3 同时启用。网页使用根地址，WebDAV 使用同一端口的 `/dav`，通过 HTTP Basic 使用同一组账号和读写权限。启用 WebDAV 时用户名不能含英文冒号。
+`StartServer` 继续只启动网页服务。`StartServices` 按值接收 `readonly` 和 `services`，后者取 1 只启用网页，取 2 只在 `/dav` 启用 WebDAV，取 3 同时启用网页（根地址）和 WebDAV（`/dav`），取 6 只在根地址启用 WebDAV。WebDAV 通过 HTTP Basic 使用与网页相同的账号和读写权限。启用 WebDAV 时用户名不能含英文冒号。
 
 `StartServices` 返回 0 表示已监听，1 表示服务已运行，-1 表示初始化失败，-2 表示监听失败，-3 表示参数无效。
 

@@ -54,7 +54,7 @@ int StartServices(char *port, char *path, char *users, int readonly, int service
 void StopServer(void);
 ```
 
-`StartServer` starts the web interface only. `StartServices` takes both integers by value. Set `services` to 1 for Web, 2 for WebDAV or 3 for both. The browser uses the root URL. WebDAV uses `/dav` on the same port and accepts the same accounts and permissions via HTTP Basic. WebDAV usernames cannot contain a colon.
+`StartServer` starts the web interface only. `StartServices` takes both integers by value. Set `services` to 1 for Web only, 2 for WebDAV only at `/dav`, 3 for Web at the root and WebDAV at `/dav`, or 6 for WebDAV only at the root. WebDAV uses HTTP Basic with the same accounts and permissions as the web interface. WebDAV usernames cannot contain a colon.
 
 `StartServices` returns 0 once listening, 1 if already running, -1 on initialization failure, -2 on listen failure or -3 for invalid arguments.
 

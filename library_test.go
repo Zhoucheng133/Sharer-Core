@@ -14,7 +14,7 @@ import (
 func TestLibraryLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	t.Cleanup(StopServer)
-	for _, mask := range []int{0, 4} {
+	for _, mask := range []int{0, 4, 5, 7, 8} {
 		if startServices("0", dir, utils.Config{}, mask) != -3 {
 			t.Fatalf("accepted invalid service mask %d", mask)
 		}

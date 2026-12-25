@@ -48,9 +48,12 @@ func startServices(port, base string, cfg utils.Config, services int) int {
 	if library.server != nil {
 		return 1
 	}
-	if services < 1 || services > 3 {
+	// Bit 4 requests the root path and is valid only with WebDAV alone.
+	const davAtRoot = 2 | 4
+	if (services < 1 || services > 3) && services != davAtRoot {
 		return -3
 	}
+	cfg.DAVAtRoot = services == davAtRoot
 	srv, err := newServer(base, cfg)
 	if err != nil {
 		log.Print(err)

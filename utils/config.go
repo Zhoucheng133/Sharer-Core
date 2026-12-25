@@ -10,8 +10,9 @@ import (
 )
 
 type Config struct {
-	Users    []User
-	ReadOnly bool
+	Users     []User
+	ReadOnly  bool
+	DAVAtRoot bool
 }
 
 type User struct {

@@ -21,14 +21,15 @@ import (
 )
 
 type Server struct {
-	App      *fiber.App
-	accounts map[string]*account
-	sessions *session.Store
-	writes   sync.Mutex
+	App       *fiber.App
+	accounts  map[string]*account
+	sessions  *session.Store
+	writes    sync.Mutex
+	davAtRoot bool
 }
 
 func NewServer(basePath string, cfg Config, web fs.FS) (*Server, error) {
-	s := &Server{}
+	s := &Server{davAtRoot: cfg.DAVAtRoot}
 	if err := s.setup(basePath, cfg); err != nil {
 		s.Close()
 		return nil, err

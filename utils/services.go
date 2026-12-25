@@ -11,8 +11,6 @@ import (
 	"golang.org/x/net/webdav"
 )
 
-const davPrefix = "/dav"
-
 type uploadBodyKey struct{}
 
 // Handler mounts only the requested services on the same listener.
@@ -21,8 +19,11 @@ func (s *Server) Handler(web, dav bool) (http.Handler, error) {
 		return nil, errors.New("select at least one service")
 	}
 	var website http.HandlerFunc
+	davPrefix := "/dav"
 	if web {
 		website = adaptor.FiberApp(s.App)
+	} else if s.davAtRoot {
+		davPrefix = ""
 	}
 	var locks webdav.LockSystem
 	if dav {
@@ -41,7 +42,7 @@ func (s *Server) Handler(web, dav bool) (http.Handler, error) {
 				http.NotFound(w, r)
 				return
 			}
-			s.serveDAV(w, r, locks)
+			s.serveDAV(w, r, davPrefix, locks)
 		case web:
 			// The Fiber adapter buffers request bodies. Pass multipart uploads
 			// directly to the existing streaming reader, even above BodyLimit.
@@ -56,7 +57,7 @@ func (s *Server) Handler(web, dav bool) (http.Handler, error) {
 	}), nil
 }
 
-func (s *Server) serveDAV(w http.ResponseWriter, r *http.Request, locks webdav.LockSystem) {
+func (s *Server) serveDAV(w http.ResponseWriter, r *http.Request, davPrefix string, locks webdav.LockSystem) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")

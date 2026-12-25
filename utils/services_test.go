@@ -51,6 +51,43 @@ func TestServiceSelection(t *testing.T) {
 	}
 }
 
+func TestDAVAtRoot(t *testing.T) {
+	x, _ := setup(t, Config{DAVAtRoot: true})
+	for _, web := range []bool{false, true} {
+		h, err := x.s.Handler(web, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check := func(method, target, dst string, want int) {
+			t.Helper()
+			req := httptest.NewRequest(method, target, nil)
+			if dst != "" {
+				req.Header.Set("Destination", dst)
+			}
+			res := httptest.NewRecorder()
+			h.ServeHTTP(res, req)
+			if res.Code != want {
+				t.Fatalf("%s %s got %d, want %d", method, target, res.Code, want)
+			}
+		}
+		if web {
+			check("GET", "/", "", 200)
+			check("PROPFIND", "/dav", "", 207)
+			check("PROPFIND", "/dav/dav", "", 207)
+			continue
+		}
+		check("PROPFIND", "/", "", 207)
+		check("PROPFIND", "/dav", "", 404)
+		// In root mode, dav is an ordinary folder in the share.
+		check("MKCOL", "/dav", "", 201)
+		check("PUT", "/file", "", 201)
+		check("COPY", "/file", "/dav/copy", 201)
+		check("MOVE", "/dav/copy", "/moved", 201)
+		check("GET", "/moved", "", 200)
+		check("DELETE", "/", "", 405)
+	}
+}
+
 func TestDAVPermissionsAndFiles(t *testing.T) {
 	x, dir := setup(t, Config{Users: []User{
 		{Name: "reader", Password: "pw", ReadOnly: true, Root: "team"},
