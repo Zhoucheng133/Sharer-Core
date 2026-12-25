@@ -2,47 +2,64 @@ package main
 
 import "C"
 import (
+	"context"
+	"errors"
 	"log"
 	"net"
+	"net/http"
 	"sync"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
 	"sharer-core/utils"
 )
 
 var library struct {
 	sync.Mutex
 	server   *utils.Server
+	http     *http.Server
 	listener net.Listener
 	done     chan struct{}
 }
 
+// Keep the original web-only ABI for existing clients.
+//
 //export StartServer
 func StartServer(port, path, users *C.char, readonly *C.int) {
-	accounts, err := utils.ParseUsers(C.GoString(users))
-	if err != nil {
-		log.Print(err)
-		return
+	var ro C.int
+	if readonly != nil {
+		ro = *readonly
 	}
-	if readonly != nil && *readonly != 0 && *readonly != 1 {
-		log.Print("readonly must be 0 or 1")
-		return
-	}
-	cfg := utils.Config{Users: accounts, ReadOnly: readonly != nil && *readonly == 1}
-	start(C.GoString(port), C.GoString(path), cfg)
+	StartServices(port, path, users, ro, 1)
 }
 
-func start(port, base string, cfg utils.Config) int {
+//export StartServices
+func StartServices(port, path, users *C.char, readonly, services C.int) C.int {
+	accounts, err := utils.ParseUsers(C.GoString(users))
+	if err != nil || (readonly != 0 && readonly != 1) {
+		return -3
+	}
+	cfg := utils.Config{Users: accounts, ReadOnly: readonly == 1}
+	return C.int(startServices(C.GoString(port), C.GoString(path), cfg, int(services)))
+}
+
+func startServices(port, base string, cfg utils.Config, services int) int {
 	library.Lock()
 	defer library.Unlock()
 	if library.server != nil {
 		return 1
 	}
+	if services < 1 || services > 3 {
+		return -3
+	}
 	srv, err := newServer(base, cfg)
 	if err != nil {
 		log.Print(err)
 		return -1
+	}
+	handler, err := srv.Handler(services&1 != 0, services&2 != 0)
+	if err != nil {
+		srv.Close()
+		return -3
 	}
 	ln, err := net.Listen("tcp", ":"+port)
 	if err != nil {
@@ -50,11 +67,12 @@ func start(port, base string, cfg utils.Config) int {
 		log.Print(err)
 		return -2
 	}
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 15 * time.Second}
 	done := make(chan struct{})
-	library.server, library.listener, library.done = srv, ln, done
+	library.server, library.http, library.listener, library.done = srv, server, ln, done
 	go func() {
 		defer close(done)
-		if err := srv.App.Listener(ln, fiber.ListenConfig{DisableStartupMessage: true}); err != nil {
+		if err := server.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Print(err)
 		}
 	}()
@@ -68,9 +86,12 @@ func StopServer() {
 	if library.server == nil {
 		return
 	}
-	library.server.App.ShutdownWithTimeout(5 * time.Second)
-	library.listener.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if library.http.Shutdown(ctx) != nil {
+		library.http.Close()
+	}
 	<-library.done
 	library.server.Close()
-	library.server, library.listener, library.done = nil, nil, nil
+	library.server, library.http, library.listener, library.done = nil, nil, nil, nil
 }

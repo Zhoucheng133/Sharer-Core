@@ -127,6 +127,14 @@ func (s *Server) auth(c fiber.Ctx) error {
 	})
 }
 
+func (s *Server) authenticate(name, password string) *account {
+	a := s.accounts[name]
+	if name == "" || a == nil || subtle.ConstantTimeCompare([]byte(a.password), []byte(password)) != 1 {
+		return nil
+	}
+	return a
+}
+
 func (s *Server) login(c fiber.Ctx) error {
 	var user struct{ Username, Name, Password string }
 	if err := json.Unmarshal(c.Body(), &user); err != nil {
@@ -135,8 +143,7 @@ func (s *Server) login(c fiber.Ctx) error {
 	if user.Username == "" {
 		user.Username = user.Name
 	}
-	a := s.accounts[user.Username]
-	if user.Username == "" || a == nil || subtle.ConstantTimeCompare([]byte(a.password), []byte(user.Password)) != 1 {
+	if s.authenticate(user.Username, user.Password) == nil {
 		return fiber.ErrUnauthorized
 	}
 	sess := session.FromContext(c)

@@ -2,6 +2,7 @@ package utils
 
 import (
 	"bytes"
+	"io"
 	"mime"
 	"mime/multipart"
 	"path"
@@ -18,7 +19,10 @@ func (s *Server) upload(folder bool) fiber.Handler {
 			return fiber.ErrBadRequest
 		}
 		// Keep large files out of the heap, even for uploads beyond Fiber's JSON limit.
-		body := c.Request().BodyStream()
+		body, _ := c.Context().Value(uploadBodyKey{}).(io.Reader)
+		if body == nil {
+			body = c.Request().BodyStream()
+		}
 		if body == nil {
 			body = bytes.NewReader(c.Body())
 		}

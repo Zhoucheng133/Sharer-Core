@@ -14,11 +14,16 @@ import (
 func TestLibraryLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	t.Cleanup(StopServer)
+	for _, mask := range []int{0, 4} {
+		if startServices("0", dir, utils.Config{}, mask) != -3 {
+			t.Fatalf("accepted invalid service mask %d", mask)
+		}
+	}
 	for range 3 {
-		if result := start("0", dir, utils.Config{}); result != 0 {
+		if result := startServices("0", dir, utils.Config{}, 1); result != 0 {
 			t.Fatalf("start returned %d", result)
 		}
-		if start("0", dir, utils.Config{}) != 1 {
+		if startServices("0", dir, utils.Config{}, 1) != 1 {
 			t.Fatal("duplicate start")
 		}
 		_, port, err := net.SplitHostPort(library.listener.Addr().String())
@@ -37,7 +42,7 @@ func TestLibraryLifecycle(t *testing.T) {
 		StopServer()
 		StopServer()
 	}
-	if start("0", dir, utils.Config{}) != 0 {
+	if startServices("0", dir, utils.Config{}, 1) != 0 {
 		t.Fatal("restart")
 	}
 	StopServer()

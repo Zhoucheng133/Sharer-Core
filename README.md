@@ -56,12 +56,17 @@ Sharer 把本机目录共享给浏览器。命令行程序和动态库共用 Fib
 
 ## 动态库
 
-新版调用方请使用本次构建生成的头文件和以下接口，更新旧版第四个参数的指针类型。
+请使用本次构建生成的头文件。
 
 ```c
 void StartServer(char *port, char *path, char *users, int *readonly);
+int StartServices(char *port, char *path, char *users, int readonly, int services);
 void StopServer(void);
 ```
+
+`StartServer` 继续只启动网页服务。`StartServices` 按值接收 `readonly` 和 `services`，后者取 1 只启用网页，取 2 只启用 WebDAV，取 3 同时启用。网页使用根地址，WebDAV 使用同一端口的 `/dav`，通过 HTTP Basic 使用同一组账号和读写权限。启用 WebDAV 时用户名不能含英文冒号。
+
+`StartServices` 返回 0 表示已监听，1 表示服务已运行，-1 表示初始化失败，-2 表示监听失败，-3 表示参数无效。
 
 `users` 为 UTF-8 JSON 数组，传 `NULL`、空字符串或 `[]` 时允许匿名访问。非法 JSON 或无效账号会阻止启动。可选的 `root` 将账号限制在映射目录下已有的相对目录中，默认使用整个映射目录。
 
@@ -72,7 +77,7 @@ void StopServer(void);
 ]
 ```
 
-`readonly` 指向整数，0 遵循账号权限，1 强制所有访问者只读。传入参数会在调用时读取。启动后服务在后台运行，重复启动会被忽略。更换配置时先调用 `StopServer()`。
+`StartServer` 的 `readonly` 指向整数，0 遵循账号权限，1 强制所有访问者只读。传入参数会在调用时读取。启动后服务在后台运行，重复启动会被忽略。更换配置时先调用 `StopServer()`。
 
 ```c
 #include "libserver.h"

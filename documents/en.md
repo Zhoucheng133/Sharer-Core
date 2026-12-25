@@ -46,12 +46,17 @@ Drop files or folders to upload. Track and cancel transfers in Uploads. Folder a
 
 ## Shared library
 
-Rebuild callers against the newly generated header. The fourth argument now points to an integer.
+Rebuild callers against the newly generated header. The fourth argument of `StartServer` points to an integer.
 
 ```c
 void StartServer(char *port, char *path, char *users, int *readonly);
+int StartServices(char *port, char *path, char *users, int readonly, int services);
 void StopServer(void);
 ```
+
+`StartServer` starts the web interface only. `StartServices` takes both integers by value. Set `services` to 1 for Web, 2 for WebDAV or 3 for both. The browser uses the root URL. WebDAV uses `/dav` on the same port and accepts the same accounts and permissions via HTTP Basic. WebDAV usernames cannot contain a colon.
+
+`StartServices` returns 0 once listening, 1 if already running, -1 on initialization failure, -2 on listen failure or -3 for invalid arguments.
 
 Pass a UTF-8 JSON array for `users`. A null pointer, empty string or `[]` enables anonymous access. Invalid input prevents startup. The optional `root` property restricts an account to an existing subdirectory relative to the shared directory.
 
@@ -62,7 +67,7 @@ Pass a UTF-8 JSON array for `users`. A null pointer, empty string or `[]` enable
 ]
 ```
 
-Pass the address of an integer set to 0 to honor individual permissions or 1 to force read-only access. The server runs in the background. Stop it before starting again with different settings.
+For `StartServer`, pass the address of an integer set to 0 to honor individual permissions or 1 to force read-only access. The server runs in the background. Stop it before starting again with different settings.
 
 ## Docker and environment
 
