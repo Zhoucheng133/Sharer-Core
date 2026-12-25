@@ -71,6 +71,9 @@ For `StartServer`, pass the address of an integer set to 0 to honor individual p
 
 ## Docker
 
+> [!NOTE]
+> Please note that the Docker version **does NOT** include a WebDAV deployment; if you are interested in that, please check [WebDAV Docker](https://github.com/Zhoucheng133/DAV-with-Docker)
+
 ```sh
 docker run -d \
 --name sharer \

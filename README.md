@@ -92,6 +92,9 @@ void start_share(void) {
 
 ## Docker
 
+> [!NOTE]
+> 注意Docker版本**不会**部署WebDAV，如果你要查看[WebDAV Docker](https://github.com/Zhoucheng133/DAV-with-Docker)
+
 ```sh
 docker run -d \
 --name sharer \
