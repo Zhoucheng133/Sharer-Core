@@ -115,6 +115,23 @@ go build -o build/sharer-core .
 # 根据当前平台选择动态库后缀
 go build -buildmode=c-shared -ldflags="-s -w" -o build/libserver.dylib .
 # Linux 用 libserver.so，Windows 用 libserver.dll
+
+# Android (From Windows)
+$env:NDK_PATH=/path/to/your/android-ndk
+$env:CC="$env:NDK_PATH\toolchains\llvm\prebuilt\windows-x86_64\bin\aarch64-linux-android30-clang.cmd"
+$env:CGO_ENABLED="1"
+$env:GOOS="android"
+$env:GOARCH="arm64"
+go build -buildmode=c-shared -o build/libserver.so
+
+# Android (From Mac)
+export NDK_PATH=/Users/zhoucheng/Library/Android/sdk/ndk/28.2.13676358
+export CC_PATH=$NDK_PATH/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android30-clang
+CGO_ENABLED=1 \
+GOOS=android \
+GOARCH=arm64 \
+CC=$CC_PATH \
+go build -buildmode=c-shared -o build/libserver.so
 ```
 
 开发时运行 `./build/sharer-core --host 127.0.0.1 -p 3000 -d ./share`，再在 `frontend` 目录执行 `bun run dev`。Vite 将 `/api` 代理至本机 3000 端口。
