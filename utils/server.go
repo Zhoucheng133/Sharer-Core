@@ -24,7 +24,7 @@ type Server struct {
 	App       *fiber.App
 	accounts  map[string]*account
 	sessions  *session.Store
-	writes    sync.Mutex
+	writes    sync.RWMutex
 	davAtRoot bool
 }
 

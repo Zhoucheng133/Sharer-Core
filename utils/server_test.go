@@ -133,12 +133,12 @@ func (x *client) upload(name string, data []byte, want int) {
 	x.Helper()
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
+	w.WriteField("paths", name)
 	part, err := w.CreateFormFile("files", "file")
 	if err != nil {
 		x.Fatal(err)
 	}
 	part.Write(data)
-	w.WriteField("paths", name)
 	w.Close()
 	req := httptest.NewRequest("POST", "/api/uploadFolder?path=/", &buf)
 	req.Header.Set("Content-Type", w.FormDataContentType())

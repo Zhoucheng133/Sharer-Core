@@ -2,6 +2,7 @@ package utils
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -26,63 +27,81 @@ func (s *Server) upload(folder bool) fiber.Handler {
 		if body == nil {
 			body = bytes.NewReader(c.Body())
 		}
-		form, err := multipart.NewReader(body, params["boundary"]).ReadForm(4 << 20)
-		if err != nil {
-			return fiber.ErrBadRequest
-		}
-		defer form.RemoveAll()
-		files, paths := form.File["files"], form.Value["paths"]
-		dirs := form.Value["directories"]
-		if (len(files) == 0 && len(dirs) == 0) || (folder && len(paths) != len(files)) || (!folder && len(dirs) > 0) {
-			return fiber.ErrBadRequest
-		}
-		for _, dir := range dirs {
-			if !validRelative(dir) {
-				return fiber.ErrBadRequest
-			}
-		}
-		s.writes.Lock()
-		defer s.writes.Unlock()
+		reader := multipart.NewReader(body, params["boundary"])
+		// Uploads can run together. Exclude moves and deletes during writes.
+		s.writes.RLock()
+		defer s.writes.RUnlock()
 		base, err := resolve(root, c.Query("path", "/"))
 		if err != nil {
 			return err
 		}
-		targets := make([]string, len(files))
-		for i, file := range files {
-			name := file.Filename
-			if !validName(name) {
-				return fiber.ErrBadRequest
-			}
-			if folder {
-				name = paths[i]
-				if !validRelative(name) {
-					return fiber.ErrBadRequest
+		var created []string
+		complete := false
+		defer func() {
+			if !complete {
+				for _, target := range created {
+					root.Remove(target)
 				}
 			}
-			targets[i] = path.Join(base, name)
-			if err = unused(root, targets[i]); err != nil {
-				return err
+		}()
+
+		// Folder uploads send each relative path before its file.
+		var pending string
+		hasDir := false
+		for count := 0; ; count++ {
+			part, err := reader.NextPart()
+			if err == io.EOF {
+				break
+			}
+			if err != nil || count >= 1000 {
+				return fiber.ErrBadRequest
+			}
+			switch part.FormName() {
+			case "paths", "directories":
+				if !folder || pending != "" || part.FileName() != "" {
+					return fiber.ErrBadRequest
+				}
+				const maxPath = 4096
+				data, err := io.ReadAll(io.LimitReader(part, maxPath+1))
+				name := string(data)
+				if err != nil || len(data) > maxPath || !validRelative(name) {
+					return fiber.ErrBadRequest
+				}
+				if part.FormName() == "paths" {
+					pending = name
+					continue
+				}
+				if err := root.MkdirAll(path.Join(base, name), 0755); err != nil {
+					return err
+				}
+				hasDir = true
+			case "files":
+				name := part.FileName()
+				if !validName(name) || (folder && pending == "") {
+					return fiber.ErrBadRequest
+				}
+				if folder {
+					name, pending = pending, ""
+				}
+				target := path.Join(base, name)
+				if err := root.MkdirAll(path.Dir(target), 0755); err != nil {
+					return err
+				}
+				if err := writeNew(root, target, part); err != nil {
+					if errors.Is(err, io.ErrUnexpectedEOF) {
+						return fiber.ErrBadRequest
+					}
+					return err
+				}
+				created = append(created, target)
+			default:
+				return fiber.ErrBadRequest
 			}
 		}
-		for _, dir := range dirs {
-			if err = root.MkdirAll(path.Join(base, dir), 0755); err != nil {
-				return err
-			}
+		if pending != "" || (len(created) == 0 && !hasDir) {
+			return fiber.ErrBadRequest
 		}
-		for i, file := range files {
-			if err = root.MkdirAll(path.Dir(targets[i]), 0755); err != nil {
-				return err
-			}
-			in, err := file.Open()
-			if err != nil {
-				return err
-			}
-			err = writeNew(root, targets[i], in)
-			in.Close()
-			if err != nil {
-				return err
-			}
-		}
+		complete = true
 		return success(c)
 	}
 }

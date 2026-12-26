@@ -161,6 +161,8 @@ func TestSharedListenerLargeWebUpload(t *testing.T) {
 	if err := form.Close(); err != nil {
 		t.Fatal(err)
 	}
+	// Large uploads must work even without a writable temporary directory.
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
 	req := httptest.NewRequest("POST", "/api/upload", &body)
 	req.Header.Set("Content-Type", form.FormDataContentType())
 	res := httptest.NewRecorder()
@@ -172,5 +174,52 @@ func TestSharedListenerLargeWebUpload(t *testing.T) {
 	h.ServeHTTP(res, httptest.NewRequest("GET", "/dav/sample.bin", nil))
 	if res.Code != 200 || !bytes.Equal(res.Body.Bytes(), data) {
 		t.Fatal(res.Code, res.Body.Len())
+	}
+}
+
+// Check the destination before delivering the last bytes of the request.
+type interruptedUpload struct {
+	t       *testing.T
+	target  string
+	checked bool
+}
+
+func (r *interruptedUpload) Read([]byte) (int, error) {
+	info, err := os.Stat(r.target)
+	if err != nil || info.Size() == 0 {
+		r.t.Errorf("expected file data before request finished: %v", err)
+	}
+	r.checked = true
+	return 0, io.ErrUnexpectedEOF
+}
+
+func TestInterruptedFolderUpload(t *testing.T) {
+	x, dir := setup(t, Config{})
+	h, err := x.s.Handler(true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	if err := form.WriteField("paths", "team/partial.bin"); err != nil {
+		t.Fatal(err)
+	}
+	file, err := form.CreateFormFile("files", "partial.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(make([]byte, 128<<10)); err != nil {
+		t.Fatal(err)
+	}
+	tail := &interruptedUpload{t: t, target: filepath.Join(dir, "team", "partial.bin")}
+	req := httptest.NewRequest("POST", "/api/uploadFolder", io.MultiReader(&body, tail))
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	res := httptest.NewRecorder()
+	h.ServeHTTP(res, req)
+	if !tail.checked || res.Code != 400 {
+		t.Fatalf("interrupted upload: %d, checked=%v", res.Code, tail.checked)
+	}
+	if _, err := os.Stat(tail.target); !os.IsNotExist(err) {
+		t.Fatalf("partial file still present: %v", err)
 	}
 }
