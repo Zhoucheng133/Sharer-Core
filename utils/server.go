@@ -60,6 +60,7 @@ func NewServer(basePath string, cfg Config, web fs.FS) (*Server, error) {
 	api.Get("/download", serveFile(true, false))
 	api.Get("/multidownload", multiDownload)
 	api.Post("/multidownload", multiDownload)
+	api.Post("/edit", require("upload"), s.editText)
 	api.Post("/upload", require("upload"), s.upload(false))
 	api.Post("/uploadFolder", require("upload"), s.upload(true))
 	api.Post("/mkdir", require("mkdir"), s.mutate("mkdir"))
